@@ -1,0 +1,2154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laser &amp; Mirrors Lab — Osmo Webcam Prototype</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-alt: #192233;
+      --border: #26334a;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #38bdf8;
+      --laser: #ff2e4c;
+      --red-piece: #f43f5e;
+      --yellow-piece: #facc15;
+      --success: #22c55e;
+      --warn: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #121a2b 0%, var(--bg) 65%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Control Bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(19, 26, 38, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--laser);
+      box-shadow: 0 0 12px var(--laser);
+    }
+
+    .brand h1 {
+      font-size: 1rem;
+      margin: 0;
+      letter-spacing: 0.02em;
+      font-weight: 700;
+    }
+
+    .brand .subtitle {
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, select {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover, select:hover {
+      background: #222e44;
+      border-color: #3a4f73;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    button.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: #bae6fd;
+    }
+
+    button.active-warn {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--warn);
+      color: #fde68a;
+    }
+
+    button.eyedropper-active {
+      background: rgba(244, 63, 94, 0.22);
+      border-color: var(--red-piece);
+      color: #fecdd3;
+      animation: pulseBorder 1.2s infinite;
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.4); }
+      50% { box-shadow: 0 0 0 4px rgba(244, 63, 94, 0); }
+    }
+
+    /* Main Workspace Layout */
+    .workspace {
+      flex: 1;
+      display: flex;
+      gap: 14px;
+      padding: 14px 16px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: flex-start;
+    }
+
+    .stage-column {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Status HUD strip */
+    .hud-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.78rem;
+    }
+
+    .hud-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .badge .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+    }
+
+    .badge.ok { color: #dcfce7; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
+    .badge.ok .dot { background: var(--success); box-shadow: 0 0 8px var(--success); }
+
+    .badge.hit { color: #fef08a; border-color: rgba(250, 204, 21, 0.55); background: rgba(250, 204, 21, 0.14); }
+    .badge.hit .dot { background: var(--yellow-piece); box-shadow: 0 0 8px var(--yellow-piece); }
+
+    .badge.red-on { color: #ffe4e6; border-color: rgba(244, 63, 94, 0.5); background: rgba(244, 63, 94, 0.13); }
+    .badge.red-on .dot { background: var(--red-piece); }
+
+    .badge.yellow-on { color: #fef9c3; border-color: rgba(250, 204, 21, 0.5); background: rgba(250, 204, 21, 0.13); }
+    .badge.yellow-on .dot { background: var(--yellow-piece); }
+
+    /* Canvas Container */
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      background: #05080d;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+      aspect-ratio: 4 / 3;
+      user-select: none;
+    }
+
+    #mainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    .canvas-wrap.eyedropper-cursor #mainCanvas {
+      cursor: crosshair;
+    }
+
+    /* Eyedropper Floating Tooltip */
+    .sample-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(11, 15, 23, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.72rem;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      z-index: 15;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sample-swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+
+    /* Camera Banner (if permission denied or no cam) */
+    .camera-banner {
+      position: absolute;
+      inset: 0;
+      background: rgba(11, 15, 23, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .camera-banner h2 {
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .camera-banner p {
+      margin: 0;
+      max-width: 440px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+
+    /* Simulator Controls Strip (shown only in Simulator mode) */
+    .sim-bar {
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      padding: 9px 12px;
+      background: rgba(56, 189, 248, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 10px;
+      font-size: 0.78rem;
+    }
+
+    .sim-bar.visible { display: flex; }
+
+    .sim-bar label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: #bae6fd;
+    }
+
+    /* Calibration Tip Bar */
+    .cal-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 9px 12px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 10px;
+      font-size: 0.79rem;
+      color: #fde68a;
+    }
+
+    .cal-bar.visible { display: flex; }
+
+    /* Collapsible Debug Drawer */
+    .debug-drawer {
+      width: 345px;
+      flex-shrink: 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100vh - 88px);
+    }
+
+    .debug-drawer.collapsed {
+      display: none;
+    }
+
+    .drawer-header {
+      padding: 11px 14px;
+      background: var(--panel-alt);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .drawer-header h2 {
+      margin: 0;
+      font-size: 0.88rem;
+      font-weight: 700;
+    }
+
+    .drawer-body {
+      padding: 12px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card {
+      background: rgba(11, 15, 23, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .swatch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .swatch-pill::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      display: inline-block;
+    }
+
+    .swatch-pill.red::before { background: var(--red-piece); }
+    .swatch-pill.yellow::before { background: var(--yellow-piece); }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 56px 1fr 38px;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .slider-row span.val {
+      text-align: right;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .hue-bar {
+      height: 8px;
+      border-radius: 999px;
+      position: relative;
+      background: linear-gradient(to right,
+        hsl(0, 90%, 50%),
+        hsl(60, 90%, 50%),
+        hsl(120, 90%, 50%),
+        hsl(180, 90%, 50%),
+        hsl(240, 90%, 50%),
+        hsl(300, 90%, 50%),
+        hsl(360, 90%, 50%)
+      );
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    .hue-mask-l, .hue-mask-r {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(11, 15, 23, 0.78);
+    }
+
+    .telemetry {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.72rem;
+      color: var(--muted);
+      line-height: 1.5;
+      background: rgba(0, 0, 0, 0.25);
+      padding: 7px 9px;
+      border-radius: 7px;
+    }
+
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 0.78rem;
+    }
+
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .toggle-item input[type="checkbox"] {
+      accent-color: var(--accent);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { flex-direction: column; }
+      .debug-drawer { width: 100%; max-height: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>Laser &amp; Mirrors Lab</h1>
+        <div class="subtitle">Osmo Top-Down CV &amp; 2D Optical Raycaster Prototype</div>
+      </div>
+    </div>
+
+    <div class="controls-row">
+      <button id="btnFlip" title="Flip camera vertically to undo Osmo reflector mirror">
+        ⇅ Vertical Flip: <span id="flipStateLabel">OFF</span>
+      </button>
+      <button id="btnCalibrate" title="Toggle 4-corner perspective warp calibration handles">
+        ◰ 4-Corner Warp Calibration
+      </button>
+      <select id="splitModeSelect" title="Yellow Square 90° beam splitter behavior">
+        <option value="both">Splitter: 0° &amp; ±90° (T-Split)</option>
+        <option value="cw">Splitter: 0° &amp; +90° (CW)</option>
+        <option value="ccw">Splitter: 0° &amp; -90° (CCW)</option>
+      </select>
+      <button id="btnSimToggle" title="Switch between live webcam and interactive tabletop simulator">
+        📷 Source: <span id="sourceModeLabel">Webcam</span>
+      </button>
+      <button id="btnDebugToggle" class="active" title="Show/hide HSV calibration and telemetry drawer">
+        ⚙ Debug Drawer
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage-column">
+      <div class="hud-strip">
+        <div class="hud-badges">
+          <span class="badge" id="badgeCam"><span class="dot"></span><span id="camStatusText">Initializing camera...</span></span>
+          <span class="badge" id="badgeRed"><span class="dot"></span>Red Mirror: <span id="redHudText">--</span></span>
+          <span class="badge" id="badgeYellow"><span class="dot"></span>Yellow Splitter: <span id="yellowHudText">--</span></span>
+          <span class="badge" id="badgeTarget"><span class="dot"></span>Point B: <span id="targetHudText">Waiting</span></span>
+        </div>
+        <div class="hud-badges">
+          <span class="badge"><span id="fpsText">0 FPS</span></span>
+        </div>
+      </div>
+
+      <div class="cal-bar" id="calBar">
+        <span><strong>Calibration Mode:</strong> Drag the 4 corner handles onto the corners of your white tabletop paper/mat. Toggle calibration off to flatten into the rectangular playfield.</span>
+        <div style="display:flex;gap:8px;">
+          <button id="btnResetCorners">Reset Corners</button>
+          <button id="btnDoneCal">Done Calibrating</button>
+        </div>
+      </div>
+
+      <div class="sim-bar" id="simBar">
+        <span><strong>Simulator Mode:</strong> Drag pieces on the canvas to test detection &amp; optics.</span>
+        <label>
+          Red Triangle Angle:
+          <input type="range" id="simAngleSlider" min="-180" max="180" value="-30" />
+          <span id="simAngleVal">-30°</span>
+        </label>
+        <label>
+          <input type="checkbox" id="simPerspectiveChk" />
+          Simulate Osmo Skew
+        </label>
+      </div>
+
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="mainCanvas" width="640" height="480"></canvas>
+        <div class="sample-tooltip" id="sampleTooltip">
+          <span class="sample-swatch" id="sampleSwatch"></span>
+          <span id="sampleText">H:0 S:0 V:0</span>
+        </div>
+        <div class="camera-banner" id="cameraBanner">
+          <h2 id="bannerTitle">Webcam Access Required</h2>
+          <p id="bannerDesc">Requesting front-facing camera (<code>facingMode: "user"</code>). Place physical Osmo Red Triangle and Yellow Square on a white surface.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+            <button id="btnRetryCam">Retry Front Webcam</button>
+            <button id="btnLaunchSim" class="active">Use Tabletop Simulator</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="debug-drawer" id="debugDrawer">
+      <div class="drawer-header">
+        <h2>CV &amp; HSV Debug Drawer</h2>
+        <button id="btnResetHSV" style="padding:4px 8px;font-size:0.72rem;">Reset HSV</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- Global Debug Toggles -->
+        <div class="card">
+          <div class="card-title"><span>Overlay &amp; Optics</span></div>
+          <div class="toggle-list">
+            <label class="toggle-item">
+              <span>Show HSV Mask Overlay</span>
+              <input type="checkbox" id="chkShowMask" />
+            </label>
+            <label class="toggle-item">
+              <span>Show Moments, BBox &amp; Axes</span>
+              <input type="checkbox" id="chkShowMoments" checked />
+            </label>
+            <label class="toggle-item">
+              <span>Enable Center Obstacle Wall</span>
+              <input type="checkbox" id="chkObstacle" />
+            </label>
+          </div>
+          <div class="slider-row">
+            <span>Min Area</span>
+            <input type="range" id="rngMinArea" min="25" max="800" value="100" />
+            <span class="val" id="valMinArea">100</span>
+          </div>
+        </div>
+
+        <!-- Red Triangle HSV Card -->
+        <div class="card">
+          <div class="card-title">
+            <span class="swatch-pill red">Red Triangle (Mirror)</span>
+            <button id="btnEyeRed" style="padding:4px 8px;font-size:0.72rem;">💧 Sample Pixel</button>
+          </div>
+          <div class="hue-bar" id="redHueBar">
+            <div class="hue-mask-l" id="redHueMaskL"></div>
+            <div class="hue-mask-r" id="redHueMaskR"></div>
+          </div>
+          <div class="slider-row">
+            <span>H Min</span>
+            <input type="range" id="redHMin" min="0" max="360" value="335" />
+            <span class="val" id="valRedHMin">335</span>
+          </div>
+          <div class="slider-row">
+            <span>H Max</span>
+            <input type="range" id="redHMax" min="0" max="360" value="22" />
+            <span class="val" id="valRedHMax">22</span>
+          </div>
+          <div class="slider-row">
+            <span>S Min</span>
+            <input type="range" id="redSMin" min="0" max="100" value="38" />
+            <span class="val" id="valRedSMin">38</span>
+          </div>
+          <div class="slider-row">
+            <span>S Max</span>
+            <input type="range" id="redSMax" min="0" max="100" value="100" />
+            <span class="val" id="valRedSMax">100</span>
+          </div>
+          <div class="slider-row">
+            <span>V Min</span>
+            <input type="range" id="redVMin" min="0" max="100" value="25" />
+            <span class="val" id="valRedVMin">25</span>
+          </div>
+          <div class="slider-row">
+            <span>V Max</span>
+            <input type="range" id="redVMax" min="0" max="100" value="100" />
+            <span class="val" id="valRedVMax">100</span>
+          </div>
+          <div class="telemetry" id="redTelemetry">Status: Not detected</div>
+        </div>
+
+        <!-- Yellow Square HSV Card -->
+        <div class="card">
+          <div class="card-title">
+            <span class="swatch-pill yellow">Yellow Square (Splitter)</span>
+            <button id="btnEyeYellow" style="padding:4px 8px;font-size:0.72rem;">💧 Sample Pixel</button>
+          </div>
+          <div class="hue-bar" id="yellowHueBar">
+            <div class="hue-mask-l" id="yellowHueMaskL"></div>
+            <div class="hue-mask-r" id="yellowHueMaskR"></div>
+          </div>
+          <div class="slider-row">
+            <span>H Min</span>
+            <input type="range" id="yellowHMin" min="0" max="360" value="36" />
+            <span class="val" id="valYellowHMin">36</span>
+          </div>
+          <div class="slider-row">
+            <span>H Max</span>
+            <input type="range" id="yellowHMax" min="0" max="360" value="72" />
+            <span class="val" id="valYellowHMax">72</span>
+          </div>
+          <div class="slider-row">
+            <span>S Min</span>
+            <input type="range" id="yellowSMin" min="0" max="100" value="38" />
+            <span class="val" id="valYellowSMin">38</span>
+          </div>
+          <div class="slider-row">
+            <span>S Max</span>
+            <input type="range" id="yellowSMax" min="0" max="100" value="100" />
+            <span class="val" id="valYellowSMax">100</span>
+          </div>
+          <div class="slider-row">
+            <span>V Min</span>
+            <input type="range" id="yellowVMin" min="0" max="100" value="35" />
+            <span class="val" id="valYellowVMin">35</span>
+          </div>
+          <div class="slider-row">
+            <span>V Max</span>
+            <input type="range" id="yellowVMax" min="0" max="100" value="100" />
+            <span class="val" id="valYellowVMax">100</span>
+          </div>
+          <div class="telemetry" id="yellowTelemetry">Status: Not detected</div>
+        </div>
+
+        <div class="telemetry" id="laserTelemetry">Rays: 0 | Bounces: 0 | Target B: Miss</div>
+      </div>
+    </aside>
+  </main>
+
+  <video id="webcamVideo" autoplay playsinline muted style="display:none;"></video>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // =========================================================================
+      // Constants & Processing Buffers
+      // =========================================================================
+      const W = 640;
+      const H = 480;
+      const DW = 320; // Downsampled CV buffer width (2x faster pure-JS CV)
+      const DH = 240; // Downsampled CV buffer height
+      const SCALE = W / DW; // 2
+      const STORAGE_KEY = "laser_mirrors_lab_config_v1";
+
+      const DEFAULT_CORNERS = [
+        { x: 0.05, y: 0.06 }, // Top-Left
+        { x: 0.95, y: 0.06 }, // Top-Right
+        { x: 0.95, y: 0.94 }, // Bottom-Right
+        { x: 0.05, y: 0.94 }  // Bottom-Left
+      ];
+
+      const DEFAULT_HSV = {
+        red: { hMin: 335, hMax: 22, sMin: 38, sMax: 100, vMin: 25, vMax: 100 },
+        yellow: { hMin: 36, hMax: 72, sMin: 38, sMax: 100, vMin: 35, vMax: 100 }
+      };
+
+      const POINT_A = { x: 42, y: H * 0.5, dirX: 1, dirY: 0 };
+      const POINT_B = { x: W - 42, y: H * 0.5, radius: 22 };
+
+      // Offscreen canvases for acquisition and perspective warping
+      const srcCanvas = document.createElement("canvas");
+      srcCanvas.width = W;
+      srcCanvas.height = H;
+      const srcCtx = srcCanvas.getContext("2d", { willReadFrequently: true });
+
+      const warpCanvas = document.createElement("canvas");
+      warpCanvas.width = W;
+      warpCanvas.height = H;
+      const warpCtx = warpCanvas.getContext("2d", { willReadFrequently: true });
+      const warpImg = warpCtx.createImageData(W, H);
+
+      const mainCanvas = document.getElementById("mainCanvas");
+      const mainCtx = mainCanvas.getContext("2d", { willReadFrequently: true });
+
+      // Preallocated CV typed arrays (zero per-frame GC churn)
+      const warpLut = new Int32Array(W * H);
+      const redMask = new Uint8Array(DW * DH);
+      const yellowMask = new Uint8Array(DW * DH);
+      const visited = new Uint8Array(DW * DH);
+      const bfsQueue = new Int32Array(DW * DH);
+
+      // =========================================================================
+      // Application State
+      // =========================================================================
+      const state = {
+        sourceMode: "webcam", // "webcam" | "sim"
+        webcamReady: false,
+        flipVertical: false,
+        calibrationMode: false,
+        splitMode: "both", // "both" | "cw" | "ccw"
+        showMask: false,
+        showMoments: true,
+        obstacleEnabled: false,
+        minArea: 100,
+        eyedropperTarget: null, // null | "red" | "yellow"
+        corners: DEFAULT_CORNERS.map(c => ({ ...c })),
+        draggingCorner: -1,
+        hsv: {
+          red: { ...DEFAULT_HSV.red },
+          yellow: { ...DEFAULT_HSV.yellow }
+        },
+        // Smoothed piece tracking state
+        redTrack: { detected: false, x: 0, y: 0, angle: 0, halfLen: 70, bbox: null, area: 0 },
+        yellowTrack: { detected: false, x: 0, y: 0, halfSize: 32, bbox: null, area: 0 },
+        // Interactive Simulator tabletop state
+        sim: {
+          red: { x: 260, y: 240, angleDeg: -30, size: 76 },
+          yellow: { x: 430, y: 170, size: 54 },
+          skewPerspective: false,
+          draggingPiece: null, // "red" | "yellow" | null
+          dragOffX: 0,
+          dragOffY: 0
+        }
+      };
+
+      // =========================================================================
+      // Persistence (localStorage)
+      // =========================================================================
+      function saveConfig() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            flipVertical: state.flipVertical,
+            splitMode: state.splitMode,
+            minArea: state.minArea,
+            corners: state.corners,
+            hsv: state.hsv
+          }));
+        } catch (_) { /* ignore storage quota errors */ }
+      }
+
+      function loadConfig() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const cfg = JSON.parse(raw);
+          if (typeof cfg.flipVertical === "boolean") state.flipVertical = cfg.flipVertical;
+          if (["both", "cw", "ccw"].includes(cfg.splitMode)) state.splitMode = cfg.splitMode;
+          if (typeof cfg.minArea === "number") state.minArea = cfg.minArea;
+          if (Array.isArray(cfg.corners) && cfg.corners.length === 4) {
+            state.corners = cfg.corners.map(c => ({
+              x: clamp(Number(c.x) || 0, 0, 1),
+              y: clamp(Number(c.y) || 0, 0, 1)
+            }));
+          }
+          if (cfg.hsv?.red) Object.assign(state.hsv.red, cfg.hsv.red);
+          if (cfg.hsv?.yellow) Object.assign(state.hsv.yellow, cfg.hsv.yellow);
+        } catch (_) { /* ignore corrupt config */ }
+      }
+
+      function clamp(v, lo, hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+      }
+
+      // =========================================================================
+      // 4-Corner Projective Homography & Precomputed Warp LUT
+      // =========================================================================
+      function solveLinearSystem(A, b) {
+        const n = b.length;
+        const M = A.map((row, i) => [...row, b[i]]);
+        for (let col = 0; col < n; col++) {
+          let pivot = col;
+          for (let row = col + 1; row < n; row++) {
+            if (Math.abs(M[row][col]) > Math.abs(M[pivot][col])) pivot = row;
+          }
+          [M[col], M[pivot]] = [M[pivot], M[col]];
+          const div = M[col][col] || 1e-12;
+          for (let j = col; j <= n; j++) M[col][j] /= div;
+          for (let row = 0; row < n; row++) {
+            if (row === col) continue;
+            const factor = M[row][col];
+            for (let j = col; j <= n; j++) M[row][j] -= factor * M[col][j];
+          }
+        }
+        return M.map(row => row[n]);
+      }
+
+      /**
+       * Computes 3x3 homography mapping destination rect (0,0)-(W,H) to the 4
+       * user-calibrated source quad corners, then caches a flat pixel LUT.
+       */
+      function rebuildWarpLUT() {
+        const dstPts = [
+          { x: 0, y: 0 },
+          { x: W, y: 0 },
+          { x: W, y: H },
+          { x: 0, y: H }
+        ];
+        const srcPts = state.corners.map(c => ({ x: c.x * W, y: c.y * H }));
+
+        const A = [];
+        const b = [];
+        for (let i = 0; i < 4; i++) {
+          const sx = dstPts[i].x;
+          const sy = dstPts[i].y;
+          const dx = srcPts[i].x;
+          const dy = srcPts[i].y;
+          A.push([sx, sy, 1, 0, 0, 0, -dx * sx, -dx * sy]);
+          b.push(dx);
+          A.push([0, 0, 0, sx, sy, 1, -dy * sx, -dy * sy]);
+          b.push(dy);
+        }
+
+        const h = solveLinearSystem(A, b);
+        const h0 = h[0], h1 = h[1], h2 = h[2];
+        const h3 = h[3], h4 = h[4], h5 = h[5];
+        const h6 = h[6], h7 = h[7];
+
+        for (let y = 0; y < H; y++) {
+          const rowOff = y * W;
+          for (let x = 0; x < W; x++) {
+            const denom = h6 * x + h7 * y + 1;
+            const invD = denom === 0 ? 1 : 1 / denom;
+            let sx = ((h0 * x + h1 * y + h2) * invD) | 0;
+            let sy = ((h3 * x + h4 * y + h5) * invD) | 0;
+            if (sx < 0) sx = 0; else if (sx >= W) sx = W - 1;
+            if (sy < 0) sy = 0; else if (sy >= H) sy = H - 1;
+            warpLut[rowOff + x] = (sy * W + sx) * 4;
+          }
+        }
+      }
+
+      function applyWarp() {
+        const srcData = srcCtx.getImageData(0, 0, W, H).data;
+        const dstData = warpImg.data;
+        const total = W * H;
+        for (let i = 0, j = 0; i < total; i++, j += 4) {
+          const si = warpLut[i];
+          dstData[j] = srcData[si];
+          dstData[j + 1] = srcData[si + 1];
+          dstData[j + 2] = srcData[si + 2];
+          dstData[j + 3] = 255;
+        }
+        warpCtx.putImageData(warpImg, 0, 0);
+      }
+
+      // =========================================================================
+      // Webcam & Simulator Acquisition
+      // =========================================================================
+      const videoEl = document.getElementById("webcamVideo");
+      const cameraBanner = document.getElementById("cameraBanner");
+      const bannerTitle = document.getElementById("bannerTitle");
+      const bannerDesc = document.getElementById("bannerDesc");
+      const badgeCam = document.getElementById("badgeCam");
+      const camStatusText = document.getElementById("camStatusText");
+
+      let activeStream = null;
+
+      async function startWebcam() {
+        state.sourceMode = "webcam";
+        updateTopButtons();
+        cameraBanner.style.display = "none";
+        camStatusText.textContent = "Requesting camera...";
+        badgeCam.classList.remove("ok");
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          showCameraError("Camera API Unavailable", "This browser context does not expose navigator.mediaDevices.getUserMedia (try HTTPS or localhost, or launch the Interactive Tabletop Simulator).");
+          return;
+        }
+
+        stopWebcamStream();
+
+        try {
+          activeStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+          });
+        } catch (err) {
+          // Fallback if strict user-facing constraint fails on desktop webcams
+          try {
+            activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          } catch (err2) {
+            showCameraError(
+              "Webcam Unavailable",
+              `Could not access front webcam (${err2.name || "Permission denied"}). Allow camera permission and retry, or use the Interactive Tabletop Simulator.`
+            );
+            return;
+          }
+        }
+
+        videoEl.srcObject = activeStream;
+        await videoEl.play().catch(() => {});
+        state.webcamReady = true;
+        badgeCam.classList.add("ok");
+        camStatusText.textContent = "Webcam Live (user)";
+      }
+
+      function stopWebcamStream() {
+        if (activeStream) {
+          activeStream.getTracks().forEach(t => t.stop());
+          activeStream = null;
+        }
+        state.webcamReady = false;
+      }
+
+      function showCameraError(title, desc) {
+        bannerTitle.textContent = title;
+        bannerDesc.textContent = desc;
+        cameraBanner.style.display = "flex";
+        badgeCam.classList.remove("ok");
+        camStatusText.textContent = "No Camera";
+      }
+
+      function drawVideoCover(ctx, video) {
+        const vw = video.videoWidth || W;
+        const vh = video.videoHeight || H;
+        const targetRatio = W / H;
+        const videoRatio = vw / vh;
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (videoRatio > targetRatio) {
+          sw = vh * targetRatio;
+          sx = (vw - sw) * 0.5;
+        } else {
+          sh = vw / targetRatio;
+          sy = (vh - sh) * 0.5;
+        }
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, W, H);
+      }
+
+      function renderSimulatorSource() {
+        // White paper background with subtle realistic tabletop vignette/texture
+        srcCtx.fillStyle = "#f2f4f7";
+        srcCtx.fillRect(0, 0, W, H);
+
+        // Subtle paper grid so perspective warp & flip are visually obvious
+        srcCtx.save();
+        if (state.sim.skewPerspective) {
+          // Simulate angled Osmo tabletop trapezoid by transforming the drawn playfield
+          srcCtx.fillStyle = "#1e2430";
+          srcCtx.fillRect(0, 0, W, H);
+          srcCtx.beginPath();
+          srcCtx.moveTo(W * 0.14, H * 0.12);
+          srcCtx.lineTo(W * 0.86, H * 0.12);
+          srcCtx.lineTo(W * 0.96, H * 0.92);
+          srcCtx.lineTo(W * 0.04, H * 0.92);
+          srcCtx.closePath();
+          srcCtx.fillStyle = "#f2f4f7";
+          srcCtx.fill();
+          srcCtx.clip();
+        }
+
+        srcCtx.strokeStyle = "rgba(180, 190, 205, 0.35)";
+        srcCtx.lineWidth = 1;
+        for (let x = 40; x < W; x += 40) {
+          srcCtx.beginPath(); srcCtx.moveTo(x, 0); srcCtx.lineTo(x, H); srcCtx.stroke();
+        }
+        for (let y = 40; y < H; y += 40) {
+          srcCtx.beginPath(); srcCtx.moveTo(0, y); srcCtx.lineTo(W, y); srcCtx.stroke();
+        }
+
+        // Physical Osmo Red Right-Isosceles Triangle
+        const rt = state.sim.red;
+        srcCtx.save();
+        srcCtx.translate(rt.x, rt.y);
+        srcCtx.rotate((rt.angleDeg * Math.PI) / 180);
+        const s = rt.size;
+        // Hypotenuse horizontal along local X so principal moment aligns with angleDeg
+        srcCtx.beginPath();
+        srcCtx.moveTo(-s, s * 0.35);
+        srcCtx.lineTo(s, s * 0.35);
+        srcCtx.lineTo(0, -s * 0.65);
+        srcCtx.closePath();
+        srcCtx.fillStyle = "#e11d38";
+        srcCtx.fill();
+        srcCtx.restore();
+
+        // Physical Osmo Yellow Square
+        const ys = state.sim.yellow;
+        srcCtx.save();
+        srcCtx.translate(ys.x, ys.y);
+        srcCtx.fillStyle = "#eab308";
+        srcCtx.fillRect(-ys.size * 0.5, -ys.size * 0.5, ys.size, ys.size);
+        srcCtx.restore();
+
+        srcCtx.restore();
+      }
+
+      function acquireSourceFrame() {
+        srcCtx.save();
+        if (state.flipVertical) {
+          srcCtx.translate(0, H);
+          srcCtx.scale(1, -1);
+        }
+        if (state.sourceMode === "webcam") {
+          if (state.webcamReady && videoEl.readyState >= 2) {
+            drawVideoCover(srcCtx, videoEl);
+          } else {
+            srcCtx.fillStyle = "#0b0f17";
+            srcCtx.fillRect(0, 0, W, H);
+          }
+        } else {
+          renderSimulatorSource();
+        }
+        srcCtx.restore();
+      }
+
+      // =========================================================================
+      // Pure-JS HSV Thresholding & Image Moments Blob Detector
+      // =========================================================================
+      function rgbToHsv(r, g, b) {
+        const rn = r / 255;
+        const gn = g / 255;
+        const bn = b / 255;
+        const max = rn > gn ? (rn > bn ? rn : bn) : (gn > bn ? gn : bn);
+        const min = rn < gn ? (rn < bn ? rn : bn) : (gn < bn ? gn : bn);
+        const d = max - min;
+        const v = max * 100;
+        const s = max === 0 ? 0 : (d / max) * 100;
+        let h = 0;
+        if (d !== 0) {
+          if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+          else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+          else h = ((rn - gn) / d + 4) * 60;
+        }
+        return { h, s, v };
+      }
+
+      function matchHSV(h, s, v, cfg) {
+        if (s < cfg.sMin || s > cfg.sMax || v < cfg.vMin || v > cfg.vMax) return false;
+        if (cfg.hMin <= cfg.hMax) return h >= cfg.hMin && h <= cfg.hMax;
+        return h >= cfg.hMin || h <= cfg.hMax; // Wrap-around red hue
+      }
+
+      function thresholdPixels(rgba) {
+        const redCfg = state.hsv.red;
+        const yelCfg = state.hsv.yellow;
+
+        for (let dy = 0; dy < DH; dy++) {
+          const sy = dy * SCALE;
+          const dstRow = dy * DW;
+          const srcRow = sy * W;
+          for (let dx = 0; dx < DW; dx++) {
+            const p = (srcRow + dx * SCALE) * 4;
+            const r = rgba[p];
+            const g = rgba[p + 1];
+            const b = rgba[p + 2];
+
+            // Fast HSV conversion
+            const rn = r / 255, gn = g / 255, bn = b / 255;
+            const max = rn > gn ? (rn > bn ? rn : bn) : (gn > bn ? gn : bn);
+            const min = rn < gn ? (rn < bn ? rn : bn) : (gn < bn ? gn : bn);
+            const d = max - min;
+            const v = max * 100;
+            const s = max === 0 ? 0 : (d / max) * 100;
+            let h = 0;
+            if (d !== 0) {
+              if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+              else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+              else h = ((rn - gn) / d + 4) * 60;
+            }
+
+            const idx = dstRow + dx;
+            redMask[idx] = matchHSV(h, s, v, redCfg) ? 1 : 0;
+            yellowMask[idx] = matchHSV(h, s, v, yelCfg) ? 1 : 0;
+          }
+        }
+      }
+
+      /**
+       * Finds the largest connected component in a binary mask and computes
+       * bounding box, centroid, and 2nd-order central moments if requested.
+       */
+      function findLargestBlob(mask, minArea, computeMoments) {
+        visited.fill(0);
+        let best = null;
+        let bestCount = minArea - 1;
+
+        for (let i = 0; i < DW * DH; i++) {
+          if (mask[i] === 0 || visited[i] !== 0) continue;
+
+          let head = 0, tail = 0;
+          bfsQueue[tail++] = i;
+          visited[i] = 1;
+
+          let count = 0;
+          let sumX = 0, sumY = 0;
+          let sumXX = 0, sumYY = 0, sumXY = 0;
+          let minX = DW, maxX = 0, minY = DH, maxY = 0;
+
+          while (head < tail) {
+            const idx = bfsQueue[head++];
+            const y = (idx / DW) | 0;
+            const x = idx - y * DW;
+
+            count++;
+            sumX += x;
+            sumY += y;
+            if (computeMoments) {
+              sumXX += x * x;
+              sumYY += y * y;
+              sumXY += x * y;
+            }
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+
+            // 4-connected neighbors
+            if (x > 0) {
+              const n = idx - 1;
+              if (mask[n] && !visited[n]) { visited[n] = 1; bfsQueue[tail++] = n; }
+            }
+            if (x < DW - 1) {
+              const n = idx + 1;
+              if (mask[n] && !visited[n]) { visited[n] = 1; bfsQueue[tail++] = n; }
+            }
+            if (y > 0) {
+              const n = idx - DW;
+              if (mask[n] && !visited[n]) { visited[n] = 1; bfsQueue[tail++] = n; }
+            }
+            if (y < DH - 1) {
+              const n = idx + DW;
+              if (mask[n] && !visited[n]) { visited[n] = 1; bfsQueue[tail++] = n; }
+            }
+          }
+
+          if (count > bestCount) {
+            bestCount = count;
+            best = { count, sumX, sumY, sumXX, sumYY, sumXY, minX, maxX, minY, maxY };
+          }
+        }
+
+        if (!best) return null;
+
+        const cx = (best.sumX / best.count) * SCALE;
+        const cy = (best.sumY / best.count) * SCALE;
+        const bbox = {
+          x: best.minX * SCALE,
+          y: best.minY * SCALE,
+          w: (best.maxX - best.minX + 1) * SCALE,
+          h: (best.maxY - best.minY + 1) * SCALE
+        };
+
+        let angle = 0;
+        if (computeMoments) {
+          const mx = best.sumX / best.count;
+          const my = best.sumY / best.count;
+          const mu20 = best.sumXX - best.sumX * mx;
+          const mu02 = best.sumYY - best.sumY * my;
+          const mu11 = best.sumXY - best.sumX * my;
+          // Principal orientation angle (aligned with longest axis / triangle hypotenuse)
+          angle = 0.5 * Math.atan2(2 * mu11, mu20 - mu02);
+        }
+
+        return {
+          cx,
+          cy,
+          bbox,
+          area: best.count * SCALE * SCALE,
+          angle
+        };
+      }
+
+      function detectPieces() {
+        thresholdPixels(warpImg.data);
+
+        const redBlob = findLargestBlob(redMask, state.minArea, true);
+        if (redBlob) {
+          const rt = state.redTrack;
+          const alpha = rt.detected ? 0.45 : 1.0;
+          rt.x = rt.x + alpha * (redBlob.cx - rt.x);
+          rt.y = rt.y + alpha * (redBlob.cy - rt.y);
+          // Smooth pi-periodic line angle using double-angle unit vector
+          if (rt.detected) {
+            const c = (1 - alpha) * Math.cos(2 * rt.angle) + alpha * Math.cos(2 * redBlob.angle);
+            const s = (1 - alpha) * Math.sin(2 * rt.angle) + alpha * Math.sin(2 * redBlob.angle);
+            rt.angle = 0.5 * Math.atan2(s, c);
+          } else {
+            rt.angle = redBlob.angle;
+          }
+          rt.bbox = redBlob.bbox;
+          rt.area = redBlob.area;
+          rt.halfLen = clamp(Math.hypot(redBlob.bbox.w, redBlob.bbox.h) * 0.52, 46, 130);
+          rt.detected = true;
+        } else {
+          state.redTrack.detected = false;
+        }
+
+        const yellowBlob = findLargestBlob(yellowMask, state.minArea, false);
+        if (yellowBlob) {
+          const yt = state.yellowTrack;
+          const alpha = yt.detected ? 0.45 : 1.0;
+          yt.x = yt.x + alpha * (yellowBlob.cx - yt.x);
+          yt.y = yt.y + alpha * (yellowBlob.cy - yt.y);
+          yt.bbox = yellowBlob.bbox;
+          yt.area = yellowBlob.area;
+          yt.halfSize = clamp(Math.max(yellowBlob.bbox.w, yellowBlob.bbox.h) * 0.48, 22, 62);
+          yt.detected = true;
+        } else {
+          state.yellowTrack.detected = false;
+        }
+      }
+
+      // =========================================================================
+      // 2D Laser Raycaster (Ray-Line & Ray-Circle Intersections)
+      // =========================================================================
+      function raySegmentIntersect(rx, ry, rdx, rdy, x1, y1, x2, y2) {
+        const vx = x2 - x1;
+        const vy = y2 - y1;
+        const denom = rdx * vy - rdy * vx;
+        if (Math.abs(denom) < 1e-8) return null;
+        const wx = x1 - rx;
+        const wy = y1 - ry;
+        const t = (wx * vy - wy * vx) / denom;
+        const u = (wx * rdy - wy * rdx) / denom;
+        if (t > 0.5 && u >= 0 && u <= 1) {
+          return { t, x: rx + t * rdx, y: ry + t * rdy };
+        }
+        return null;
+      }
+
+      function rayCircleIntersect(rx, ry, rdx, rdy, cx, cy, radius) {
+        const fx = rx - cx;
+        const fy = ry - cy;
+        const b = 2 * (fx * rdx + fy * rdy);
+        const c = fx * fx + fy * fy - radius * radius;
+        const disc = b * b - 4 * c;
+        if (disc < 0) return null;
+        const sqrtD = Math.sqrt(disc);
+        const t1 = (-b - sqrtD) * 0.5;
+        const t2 = (-b + sqrtD) * 0.5;
+        const t = t1 > 0.5 ? t1 : (t2 > 0.5 ? t2 : -1);
+        if (t < 0) return null;
+        return { t, x: rx + t * rdx, y: ry + t * rdy };
+      }
+
+      function getObstacleSegment() {
+        if (!state.obstacleEnabled) return null;
+        return { x1: W * 0.5, y1: H * 0.34, x2: W * 0.5, y2: H * 0.66 };
+      }
+
+      function getRedMirrorSegment() {
+        const rt = state.redTrack;
+        if (!rt.detected) return null;
+        const ca = Math.cos(rt.angle);
+        const sa = Math.sin(rt.angle);
+        return {
+          x1: rt.x - rt.halfLen * ca,
+          y1: rt.y - rt.halfLen * sa,
+          x2: rt.x + rt.halfLen * ca,
+          y2: rt.y + rt.halfLen * sa
+        };
+      }
+
+      function getYellowSquareSegments() {
+        const yt = state.yellowTrack;
+        if (!yt.detected) return [];
+        const r = yt.halfSize;
+        const x0 = yt.x - r, x1 = yt.x + r;
+        const y0 = yt.y - r, y1 = yt.y + r;
+        return [
+          { x1: x0, y1: y0, x2: x1, y2: y0 },
+          { x1: x1, y1: y0, x2: x1, y2: y1 },
+          { x1: x1, y1: y1, x2: x0, y2: y1 },
+          { x1: x0, y1: y1, x2: x0, y2: y0 }
+        ];
+      }
+
+      function traceLaser() {
+        const MAX_DEPTH = 10;
+        const MAX_RAYS = 36;
+
+        const segments = [];
+        const impactPoints = [];
+        let targetHit = false;
+        let bounces = 0;
+
+        const mirror = getRedMirrorSegment();
+        const splitterEdges = getYellowSquareSegments();
+        const obstacle = getObstacleSegment();
+        const walls = [
+          { x1: 0, y1: 0, x2: W, y2: 0 },
+          { x1: W, y1: 0, x2: W, y2: H },
+          { x1: W, y1: H, x2: 0, y2: H },
+          { x1: 0, y1: H, x2: 0, y2: 0 }
+        ];
+
+        const queue = [{
+          x: POINT_A.x,
+          y: POINT_A.y,
+          dx: POINT_A.dirX,
+          dy: POINT_A.dirY,
+          depth: 0,
+          ignoreObj: null,
+          intensity: 1.0
+        }];
+
+        while (queue.length > 0 && segments.length < MAX_RAYS) {
+          const ray = queue.shift();
+          let closest = { t: Infinity, type: "none", x: ray.x, y: ray.y };
+
+          // 1. Canvas walls
+          for (const w of walls) {
+            const hit = raySegmentIntersect(ray.x, ray.y, ray.dx, ray.dy, w.x1, w.y1, w.x2, w.y2);
+            if (hit && hit.t < closest.t) {
+              closest = { t: hit.t, type: "wall", x: hit.x, y: hit.y };
+            }
+          }
+
+          // 2. Optional obstacle wall
+          if (obstacle) {
+            const hit = raySegmentIntersect(ray.x, ray.y, ray.dx, ray.dy, obstacle.x1, obstacle.y1, obstacle.x2, obstacle.y2);
+            if (hit && hit.t < closest.t) {
+              closest = { t: hit.t, type: "obstacle", x: hit.x, y: hit.y };
+            }
+          }
+
+          // 3. Target Point B
+          const hitB = rayCircleIntersect(ray.x, ray.y, ray.dx, ray.dy, POINT_B.x, POINT_B.y, POINT_B.radius);
+          if (hitB && hitB.t < closest.t) {
+            closest = { t: hitB.t, type: "target", x: hitB.x, y: hitB.y };
+          }
+
+          // 4. Red Triangle Mirror segment
+          if (mirror && ray.ignoreObj !== "red") {
+            const hitM = raySegmentIntersect(ray.x, ray.y, ray.dx, ray.dy, mirror.x1, mirror.y1, mirror.x2, mirror.y2);
+            if (hitM && hitM.t < closest.t) {
+              closest = { t: hitM.t, type: "mirror", x: hitM.x, y: hitM.y };
+            }
+          }
+
+          // 5. Yellow Square Beam Splitter edges
+          if (splitterEdges.length > 0 && ray.ignoreObj !== "yellow") {
+            for (const edge of splitterEdges) {
+              const hitS = raySegmentIntersect(ray.x, ray.y, ray.dx, ray.dy, edge.x1, edge.y1, edge.x2, edge.y2);
+              if (hitS && hitS.t < closest.t) {
+                closest = { t: hitS.t, type: "splitter", x: hitS.x, y: hitS.y };
+              }
+            }
+          }
+
+          if (!isFinite(closest.t)) continue;
+
+          if (closest.type === "splitter") {
+            // Route incoming ray cleanly into the splitter center
+            const cx = state.yellowTrack.x;
+            const cy = state.yellowTrack.y;
+            segments.push({ x1: ray.x, y1: ray.y, x2: cx, y2: cy, intensity: ray.intensity });
+            impactPoints.push({ x: cx, y: cy, kind: "split" });
+
+            if (ray.depth < MAX_DEPTH) {
+              const nextIntensity = Math.max(0.45, ray.intensity * 0.82);
+              // Straight transmitted beam (0 deg)
+              queue.push({ x: cx, y: cy, dx: ray.dx, dy: ray.dy, depth: ray.depth + 1, ignoreObj: "yellow", intensity: nextIntensity });
+
+              // 90-degree split beam(s)
+              if (state.splitMode === "both" || state.splitMode === "cw") {
+                queue.push({ x: cx, y: cy, dx: -ray.dy, dy: ray.dx, depth: ray.depth + 1, ignoreObj: "yellow", intensity: nextIntensity });
+              }
+              if (state.splitMode === "both" || state.splitMode === "ccw") {
+                queue.push({ x: cx, y: cy, dx: ray.dy, dy: -ray.dx, depth: ray.depth + 1, ignoreObj: "yellow", intensity: nextIntensity });
+              }
+            }
+          } else {
+            segments.push({ x1: ray.x, y1: ray.y, x2: closest.x, y2: closest.y, intensity: ray.intensity });
+
+            if (closest.type === "target") {
+              targetHit = true;
+              impactPoints.push({ x: closest.x, y: closest.y, kind: "target" });
+            } else if (closest.type === "mirror" && mirror) {
+              bounces++;
+              impactPoints.push({ x: closest.x, y: closest.y, kind: "bounce" });
+              if (ray.depth < MAX_DEPTH) {
+                const mx = mirror.x2 - mirror.x1;
+                const my = mirror.y2 - mirror.y1;
+                const mLen = Math.hypot(mx, my) || 1;
+                let nx = -my / mLen;
+                let ny = mx / mLen;
+                let dot = ray.dx * nx + ray.dy * ny;
+                if (dot > 0) {
+                  nx = -nx;
+                  ny = -ny;
+                  dot = -dot;
+                }
+                const rdx = ray.dx - 2 * dot * nx;
+                const rdy = ray.dy - 2 * dot * ny;
+                const rLen = Math.hypot(rdx, rdy) || 1;
+                queue.push({
+                  x: closest.x,
+                  y: closest.y,
+                  dx: rdx / rLen,
+                  dy: rdy / rLen,
+                  depth: ray.depth + 1,
+                  ignoreObj: "red",
+                  intensity: ray.intensity * 0.94
+                });
+              }
+            } else if (closest.type === "obstacle") {
+              impactPoints.push({ x: closest.x, y: closest.y, kind: "block" });
+            }
+          }
+        }
+
+        return { segments, impactPoints, targetHit, bounces, mirror, obstacle };
+      }
+
+      // =========================================================================
+      // Canvas Rendering (Playfield, Calibration Overlay, CV Visuals, Laser)
+      // =========================================================================
+      function renderMaskOverlay(ctx) {
+        const overlay = ctx.createImageData(W, H);
+        const od = overlay.data;
+        const src = warpImg.data;
+        for (let y = 0; y < H; y++) {
+          const dy = y >> 1;
+          for (let x = 0; x < W; x++) {
+            const idx = (y * W + x) * 4;
+            const mIdx = dy * DW + (x >> 1);
+            const isR = redMask[mIdx];
+            const isY = yellowMask[mIdx];
+            if (isR && isY) {
+              od[idx] = 255; od[idx + 1] = 120; od[idx + 2] = 255; od[idx + 3] = 185;
+            } else if (isR) {
+              od[idx] = 255; od[idx + 1] = 45; od[idx + 2] = 95; od[idx + 3] = 165;
+            } else if (isY) {
+              od[idx] = 250; od[idx + 1] = 215; od[idx + 2] = 20; od[idx + 3] = 165;
+            } else {
+              od[idx] = src[idx] * 0.4;
+              od[idx + 1] = src[idx + 1] * 0.4;
+              od[idx + 2] = src[idx + 2] * 0.4;
+              od[idx + 3] = 255;
+            }
+          }
+        }
+        ctx.putImageData(overlay, 0, 0);
+      }
+
+      function renderCalibrationOverlay(ctx) {
+        ctx.drawImage(srcCanvas, 0, 0);
+
+        // Darken region outside calibrated quad
+        const pts = state.corners.map(c => ({ x: c.x * W, y: c.y * H }));
+        ctx.save();
+        ctx.fillStyle = "rgba(5, 8, 15, 0.55)";
+        ctx.beginPath();
+        ctx.rect(0, 0, W, H);
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[3].x, pts[3].y);
+        ctx.lineTo(pts[2].x, pts[2].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.closePath();
+        ctx.fill("evenodd");
+
+        // Quad perimeter
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Corner handles
+        const labels = ["TL", "TR", "BR", "BL"];
+        pts.forEach((p, idx) => {
+          const active = state.draggingCorner === idx;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, active ? 13 : 10, 0, Math.PI * 2);
+          ctx.fillStyle = active ? "#f59e0b" : "#38bdf8";
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#0b0f17";
+          ctx.stroke();
+
+          ctx.fillStyle = "#0b0f17";
+          ctx.font = "bold 9px Inter, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(labels[idx], p.x, p.y);
+        });
+        ctx.restore();
+
+        // Live miniature preview of flattened playfield in bottom-right
+        const pw = 160, ph = 120;
+        const px = W - pw - 12, py = H - ph - 12;
+        ctx.save();
+        ctx.fillStyle = "#0b0f17";
+        ctx.fillRect(px - 2, py - 2, pw + 4, ph + 4);
+        ctx.drawImage(warpCanvas, px, py, pw, ph);
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(px, py, pw, ph);
+        ctx.fillStyle = "rgba(11,15,23,0.78)";
+        ctx.fillRect(px, py, 94, 16);
+        ctx.fillStyle = "#bae6fd";
+        ctx.font = "600 10px Inter, sans-serif";
+        ctx.fillText("Warped Preview", px + 5, py + 11);
+        ctx.restore();
+      }
+
+      function renderPlayfield(ctx, trace) {
+        if (state.showMask) {
+          renderMaskOverlay(ctx);
+        } else {
+          ctx.drawImage(warpCanvas, 0, 0);
+        }
+
+        // Draw Point A Emitter (Left)
+        ctx.save();
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#ff2e4c";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(POINT_A.x - 24, POINT_A.y - 16, 30, 32, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#ff2e4c";
+        ctx.beginPath();
+        ctx.arc(POINT_A.x, POINT_A.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 11px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("A", POINT_A.x - 12, POINT_A.y + 4);
+        ctx.restore();
+
+        // Draw Target Point B (Right)
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(POINT_B.x, POINT_B.y, POINT_B.radius, 0, Math.PI * 2);
+        ctx.fillStyle = trace.targetHit ? "rgba(34, 197, 94, 0.28)" : "rgba(15, 23, 42, 0.65)";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = trace.targetHit ? "#22c55e" : "#94a3b8";
+        if (trace.targetHit) {
+          ctx.shadowColor = "#22c55e";
+          ctx.shadowBlur = 18;
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        ctx.beginPath();
+        ctx.arc(POINT_B.x, POINT_B.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = trace.targetHit ? "#4ade80" : "#64748b";
+        ctx.fill();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 12px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("B", POINT_B.x, POINT_B.y - POINT_B.radius - 7);
+        ctx.restore();
+
+        // Optional Center Obstacle Wall
+        if (trace.obstacle) {
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.moveTo(trace.obstacle.x1, trace.obstacle.y1);
+          ctx.lineTo(trace.obstacle.x2, trace.obstacle.y2);
+          ctx.stroke();
+          ctx.strokeStyle = "#64748b";
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw Detected Red Triangle Moments & Virtual Mirror Segment
+        const rt = state.redTrack;
+        if (rt.detected) {
+          ctx.save();
+          if (state.showMoments && rt.bbox) {
+            ctx.strokeStyle = "rgba(244, 63, 94, 0.75)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(rt.bbox.x, rt.bbox.y, rt.bbox.w, rt.bbox.h);
+            ctx.setLineDash([]);
+          }
+          if (trace.mirror) {
+            // Reflective mirror backing + bright specular face
+            ctx.lineCap = "round";
+            ctx.strokeStyle = "rgba(15, 23, 42, 0.8)";
+            ctx.lineWidth = 9;
+            ctx.beginPath();
+            ctx.moveTo(trace.mirror.x1, trace.mirror.y1);
+            ctx.lineTo(trace.mirror.x2, trace.mirror.y2);
+            ctx.stroke();
+
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 4;
+            ctx.shadowColor = "#38bdf8";
+            ctx.shadowBlur = 10;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          }
+          if (state.showMoments) {
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = "#f43f5e";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(rt.x, rt.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Draw Detected Yellow Square Splitter Prism
+        const yt = state.yellowTrack;
+        if (yt.detected) {
+          ctx.save();
+          const r = yt.halfSize;
+          if (state.showMoments && yt.bbox) {
+            ctx.strokeStyle = "rgba(250, 204, 21, 0.8)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([4, 3]);
+            ctx.strokeRect(yt.bbox.x, yt.bbox.y, yt.bbox.w, yt.bbox.h);
+            ctx.setLineDash([]);
+          }
+          ctx.fillStyle = "rgba(250, 204, 21, 0.2)";
+          ctx.strokeStyle = "#fde047";
+          ctx.lineWidth = 2.5;
+          ctx.fillRect(yt.x - r, yt.y - r, r * 2, r * 2);
+          ctx.strokeRect(yt.x - r, yt.y - r, r * 2, r * 2);
+
+          // Internal optical cross-hairs showing 90-degree splitter core
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.7)";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(yt.x - r * 0.65, yt.y); ctx.lineTo(yt.x + r * 0.65, yt.y);
+          ctx.moveTo(yt.x, yt.y - r * 0.65); ctx.lineTo(yt.x, yt.y + r * 0.65);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Draw Red Laser Beams (outer glow + hot core)
+        ctx.save();
+        ctx.lineCap = "round";
+        for (const seg of trace.segments) {
+          ctx.strokeStyle = `rgba(255, 30, 62, ${0.42 * seg.intensity})`;
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 56, 86, ${0.95 * seg.intensity})`;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 225, 230, ${0.9 * seg.intensity})`;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(seg.x1, seg.y1);
+          ctx.lineTo(seg.x2, seg.y2);
+          ctx.stroke();
+        }
+
+        // Impact & Split Flares
+        for (const pt of trace.impactPoints) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.kind === "split" ? 7 : 5, 0, Math.PI * 2);
+          ctx.fillStyle = pt.kind === "split" ? "#fef08a" : pt.kind === "target" ? "#4ade80" : "#ffffff";
+          ctx.shadowColor = pt.kind === "split" ? "#facc15" : "#ff2e4c";
+          ctx.shadowBlur = 12;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // Telemetry & UI Sync
+      // =========================================================================
+      const badgeRed = document.getElementById("badgeRed");
+      const redHudText = document.getElementById("redHudText");
+      const badgeYellow = document.getElementById("badgeYellow");
+      const yellowHudText = document.getElementById("yellowHudText");
+      const badgeTarget = document.getElementById("badgeTarget");
+      const targetHudText = document.getElementById("targetHudText");
+      const redTelemetry = document.getElementById("redTelemetry");
+      const yellowTelemetry = document.getElementById("yellowTelemetry");
+      const laserTelemetry = document.getElementById("laserTelemetry");
+      const fpsText = document.getElementById("fpsText");
+
+      function updateTelemetry(trace) {
+        const rt = state.redTrack;
+        if (rt.detected) {
+          const deg = ((rt.angle * 180) / Math.PI).toFixed(1);
+          badgeRed.classList.add("red-on");
+          redHudText.textContent = `(${Math.round(rt.x)}, ${Math.round(rt.y)}) ${deg}°`;
+          redTelemetry.textContent = `Center: (${rt.x.toFixed(1)}, ${rt.y.toFixed(1)}) | Angle: ${deg}°\nBBox: ${rt.bbox.w}×${rt.bbox.h} | Area: ${rt.area} px²`;
+        } else {
+          badgeRed.classList.remove("red-on");
+          redHudText.textContent = "Not found";
+          redTelemetry.textContent = "Status: Not detected (adjust HSV or sample pixel)";
+        }
+
+        const yt = state.yellowTrack;
+        if (yt.detected) {
+          badgeYellow.classList.add("yellow-on");
+          yellowHudText.textContent = `(${Math.round(yt.x)}, ${Math.round(yt.y)})`;
+          yellowTelemetry.textContent = `Center: (${yt.x.toFixed(1)}, ${yt.y.toFixed(1)})\nBBox: ${yt.bbox.w}×${yt.bbox.h} | Area: ${yt.area} px²`;
+        } else {
+          badgeYellow.classList.remove("yellow-on");
+          yellowHudText.textContent = "Not found";
+          yellowTelemetry.textContent = "Status: Not detected (adjust HSV or sample pixel)";
+        }
+
+        if (trace.targetHit) {
+          badgeTarget.classList.add("hit");
+          targetHudText.textContent = "TARGET HIT!";
+        } else {
+          badgeTarget.classList.remove("hit");
+          targetHudText.textContent = "No Beam";
+        }
+
+        laserTelemetry.textContent = `Rays: ${trace.segments.length} | Bounces: ${trace.bounces} | Target B: ${trace.targetHit ? "HIT" : "Miss"}`;
+      }
+
+      // =========================================================================
+      // Main Animation Loop
+      // =========================================================================
+      let frameCount = 0;
+      let lastFpsTime = performance.now();
+
+      function tick(now) {
+        acquireSourceFrame();
+        applyWarp();
+        detectPieces();
+        const trace = traceLaser();
+
+        if (state.calibrationMode) {
+          renderCalibrationOverlay(mainCtx);
+        } else {
+          renderPlayfield(mainCtx, trace);
+        }
+
+        updateTelemetry(trace);
+
+        frameCount++;
+        if (now - lastFpsTime >= 500) {
+          const fps = Math.round((frameCount * 1000) / (now - lastFpsTime));
+          fpsText.textContent = `${fps} FPS`;
+          frameCount = 0;
+          lastFpsTime = now;
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      // =========================================================================
+      // Pointer Interactions (4-Corner Handles, Eyedropper, Simulator Dragging)
+      // =========================================================================
+      const canvasWrap = document.getElementById("canvasWrap");
+      const sampleTooltip = document.getElementById("sampleTooltip");
+      const sampleSwatch = document.getElementById("sampleSwatch");
+      const sampleText = document.getElementById("sampleText");
+
+      function getCanvasCoords(ev) {
+        const rect = mainCanvas.getBoundingClientRect();
+        const x = ((ev.clientX - rect.left) / rect.width) * W;
+        const y = ((ev.clientY - rect.top) / rect.height) * H;
+        return { x: clamp(x, 0, W - 1), y: clamp(y, 0, H - 1), rect };
+      }
+
+      function sampleRegionColor(x, y) {
+        const ctx = state.calibrationMode ? srcCtx : warpCtx;
+        const sx = Math.max(1, Math.min(W - 2, Math.round(x)));
+        const sy = Math.max(1, Math.min(H - 2, Math.round(y)));
+        const patch = ctx.getImageData(sx - 1, sy - 1, 3, 3).data;
+        let r = 0, g = 0, b = 0;
+        for (let i = 0; i < patch.length; i += 4) {
+          r += patch[i];
+          g += patch[i + 1];
+          b += patch[i + 2];
+        }
+        r = Math.round(r / 9);
+        g = Math.round(g / 9);
+        b = Math.round(b / 9);
+        return { r, g, b, ...rgbToHsv(r, g, b) };
+      }
+
+      mainCanvas.addEventListener("pointerdown", (ev) => {
+        const { x, y } = getCanvasCoords(ev);
+
+        // 1. Eyedropper Pixel Sampling
+        if (state.eyedropperTarget) {
+          const sample = sampleRegionColor(x, y);
+          const cfg = state.hsv[state.eyedropperTarget];
+          const hPad = 18;
+          cfg.hMin = Math.round((sample.h - hPad + 360) % 360);
+          cfg.hMax = Math.round((sample.h + hPad) % 360);
+          cfg.sMin = Math.round(clamp(sample.s - 28, 12, 95));
+          cfg.sMax = 100;
+          cfg.vMin = Math.round(clamp(sample.v - 32, 12, 95));
+          cfg.vMax = 100;
+
+          state.eyedropperTarget = null;
+          canvasWrap.classList.remove("eyedropper-cursor");
+          sampleTooltip.style.display = "none";
+          syncHSVSlidersFromState();
+          updateTopButtons();
+          saveConfig();
+          return;
+        }
+
+        // 2. 4-Corner Calibration Handle Drag
+        if (state.calibrationMode) {
+          let bestIdx = -1;
+          let bestDist = 28;
+          state.corners.forEach((c, idx) => {
+            const d = Math.hypot(c.x * W - x, c.y * H - y);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx !== -1) {
+            state.draggingCorner = bestIdx;
+            mainCanvas.setPointerCapture(ev.pointerId);
+          }
+          return;
+        }
+
+        // 3. Simulator Piece Dragging (when in Simulator mode)
+        if (state.sourceMode === "sim") {
+          const ry = state.flipVertical ? H - y : y;
+          const dr = Math.hypot(x - state.sim.red.x, ry - state.sim.red.y);
+          const dy = Math.hypot(x - state.sim.yellow.x, ry - state.sim.yellow.y);
+          if (dr < 55 && dr <= dy) {
+            state.sim.draggingPiece = "red";
+            state.sim.dragOffX = state.sim.red.x - x;
+            state.sim.dragOffY = state.sim.red.y - ry;
+            mainCanvas.setPointerCapture(ev.pointerId);
+          } else if (dy < 45) {
+            state.sim.draggingPiece = "yellow";
+            state.sim.dragOffX = state.sim.yellow.x - x;
+            state.sim.dragOffY = state.sim.yellow.y - ry;
+            mainCanvas.setPointerCapture(ev.pointerId);
+          }
+        }
+      });
+
+      mainCanvas.addEventListener("pointermove", (ev) => {
+        const { x, y, rect } = getCanvasCoords(ev);
+
+        if (state.eyedropperTarget) {
+          const sample = sampleRegionColor(x, y);
+          sampleTooltip.style.display = "flex";
+          sampleTooltip.style.left = `${Math.min(rect.width - 140, ev.clientX - rect.left + 14)}px`;
+          sampleTooltip.style.top = `${Math.max(8, ev.clientY - rect.top - 32)}px`;
+          sampleSwatch.style.background = `rgb(${sample.r},${sample.g},${sample.b})`;
+          sampleText.textContent = `H:${Math.round(sample.h)}° S:${Math.round(sample.s)}% V:${Math.round(sample.v)}%`;
+          return;
+        }
+
+        if (state.draggingCorner !== -1) {
+          state.corners[state.draggingCorner] = {
+            x: clamp(x / W, 0, 1),
+            y: clamp(y / H, 0, 1)
+          };
+          rebuildWarpLUT();
+          return;
+        }
+
+        if (state.sim.draggingPiece) {
+          const ry = state.flipVertical ? H - y : y;
+          const piece = state.sim[state.sim.draggingPiece];
+          piece.x = clamp(x + state.sim.dragOffX, 40, W - 40);
+          piece.y = clamp(ry + state.sim.dragOffY, 40, H - 40);
+        }
+      });
+
+      mainCanvas.addEventListener("pointerup", () => {
+        if (state.draggingCorner !== -1) {
+          state.draggingCorner = -1;
+          saveConfig();
+        }
+        state.sim.draggingPiece = null;
+      });
+
+      mainCanvas.addEventListener("pointerleave", () => {
+        sampleTooltip.style.display = "none";
+      });
+
+      // Scroll wheel rotates simulated Red Triangle when hovering in Sim mode
+      mainCanvas.addEventListener("wheel", (ev) => {
+        if (state.sourceMode !== "sim" || state.calibrationMode) return;
+        ev.preventDefault();
+        state.sim.red.angleDeg = ((state.sim.red.angleDeg + (ev.deltaY > 0 ? 5 : -5) + 180) % 360) - 180;
+        if (state.sim.red.angleDeg < -180) state.sim.red.angleDeg += 360;
+        document.getElementById("simAngleSlider").value = Math.round(state.sim.red.angleDeg);
+        document.getElementById("simAngleVal").textContent = `${Math.round(state.sim.red.angleDeg)}°`;
+      }, { passive: false });
+
+      // =========================================================================
+      // UI Binding & Controls
+      // =========================================================================
+      const btnFlip = document.getElementById("btnFlip");
+      const flipStateLabel = document.getElementById("flipStateLabel");
+      const btnCalibrate = document.getElementById("btnCalibrate");
+      const calBar = document.getElementById("calBar");
+      const btnSimToggle = document.getElementById("btnSimToggle");
+      const sourceModeLabel = document.getElementById("sourceModeLabel");
+      const simBar = document.getElementById("simBar");
+      const btnDebugToggle = document.getElementById("btnDebugToggle");
+      const debugDrawer = document.getElementById("debugDrawer");
+      const splitModeSelect = document.getElementById("splitModeSelect");
+      const btnEyeRed = document.getElementById("btnEyeRed");
+      const btnEyeYellow = document.getElementById("btnEyeYellow");
+
+      function updateTopButtons() {
+        btnFlip.classList.toggle("active", state.flipVertical);
+        flipStateLabel.textContent = state.flipVertical ? "ON" : "OFF";
+
+        btnCalibrate.classList.toggle("active-warn", state.calibrationMode);
+        calBar.classList.toggle("visible", state.calibrationMode);
+
+        btnSimToggle.classList.toggle("active", state.sourceMode === "sim");
+        sourceModeLabel.textContent = state.sourceMode === "sim" ? "Simulator" : "Webcam";
+        simBar.classList.toggle("visible", state.sourceMode === "sim");
+
+        btnEyeRed.classList.toggle("eyedropper-active", state.eyedropperTarget === "red");
+        btnEyeYellow.classList.toggle("eyedropper-active", state.eyedropperTarget === "yellow");
+        canvasWrap.classList.toggle("eyedropper-cursor", Boolean(state.eyedropperTarget));
+      }
+
+      function updateHueGradientMasks(prefix, cfg) {
+        const maskL = document.getElementById(`${prefix}HueMaskL`);
+        const maskR = document.getElementById(`${prefix}HueMaskR`);
+        const lPct = (cfg.hMin / 360) * 100;
+        const rPct = (cfg.hMax / 360) * 100;
+        if (cfg.hMin <= cfg.hMax) {
+          maskL.style.left = "0%";
+          maskL.style.width = `${lPct}%`;
+          maskR.style.left = `${rPct}%`;
+          maskR.style.width = `${100 - rPct}%`;
+        } else {
+          // Wrap-around: middle gap is masked out
+          maskL.style.left = `${rPct}%`;
+          maskL.style.width = `${lPct - rPct}%`;
+          maskR.style.width = "0%";
+        }
+      }
+
+      function bindHSVSlider(id, valId, piece, key) {
+        const el = document.getElementById(id);
+        const valEl = document.getElementById(valId);
+        el.addEventListener("input", () => {
+          state.hsv[piece][key] = Number(el.value);
+          valEl.textContent = el.value;
+          updateHueGradientMasks(piece, state.hsv[piece]);
+          saveConfig();
+        });
+      }
+
+      function syncHSVSlidersFromState() {
+        const map = [
+          ["redHMin", "valRedHMin", "red", "hMin"],
+          ["redHMax", "valRedHMax", "red", "hMax"],
+          ["redSMin", "valRedSMin", "red", "sMin"],
+          ["redSMax", "valRedSMax", "red", "sMax"],
+          ["redVMin", "valRedVMin", "red", "vMin"],
+          ["redVMax", "valRedVMax", "red", "vMax"],
+          ["yellowHMin", "valYellowHMin", "yellow", "hMin"],
+          ["yellowHMax", "valYellowHMax", "yellow", "hMax"],
+          ["yellowSMin", "valYellowSMin", "yellow", "sMin"],
+          ["yellowSMax", "valYellowSMax", "yellow", "sMax"],
+          ["yellowVMin", "valYellowVMin", "yellow", "vMin"],
+          ["yellowVMax", "valYellowVMax", "yellow", "vMax"]
+        ];
+        for (const [id, valId, piece, key] of map) {
+          document.getElementById(id).value = state.hsv[piece][key];
+          document.getElementById(valId).textContent = state.hsv[piece][key];
+        }
+        updateHueGradientMasks("red", state.hsv.red);
+        updateHueGradientMasks("yellow", state.hsv.yellow);
+        document.getElementById("rngMinArea").value = state.minArea;
+        document.getElementById("valMinArea").textContent = state.minArea;
+        splitModeSelect.value = state.splitMode;
+      }
+
+      bindHSVSlider("redHMin", "valRedHMin", "red", "hMin");
+      bindHSVSlider("redHMax", "valRedHMax", "red", "hMax");
+      bindHSVSlider("redSMin", "valRedSMin", "red", "sMin");
+      bindHSVSlider("redSMax", "valRedSMax", "red", "sMax");
+      bindHSVSlider("redVMin", "valRedVMin", "red", "vMin");
+      bindHSVSlider("redVMax", "valRedVMax", "red", "vMax");
+      bindHSVSlider("yellowHMin", "valYellowHMin", "yellow", "hMin");
+      bindHSVSlider("yellowHMax", "valYellowHMax", "yellow", "hMax");
+      bindHSVSlider("yellowSMin", "valYellowSMin", "yellow", "sMin");
+      bindHSVSlider("yellowSMax", "valYellowSMax", "yellow", "sMax");
+      bindHSVSlider("yellowVMin", "valYellowVMin", "yellow", "vMin");
+      bindHSVSlider("yellowVMax", "valYellowVMax", "yellow", "vMax");
+
+      btnFlip.addEventListener("click", () => {
+        state.flipVertical = !state.flipVertical;
+        updateTopButtons();
+        saveConfig();
+      });
+
+      btnCalibrate.addEventListener("click", () => {
+        state.calibrationMode = !state.calibrationMode;
+        updateTopButtons();
+      });
+
+      document.getElementById("btnDoneCal").addEventListener("click", () => {
+        state.calibrationMode = false;
+        updateTopButtons();
+      });
+
+      document.getElementById("btnResetCorners").addEventListener("click", () => {
+        state.corners = DEFAULT_CORNERS.map(c => ({ ...c }));
+        rebuildWarpLUT();
+        saveConfig();
+      });
+
+      splitModeSelect.addEventListener("change", () => {
+        state.splitMode = splitModeSelect.value;
+        saveConfig();
+      });
+
+      btnDebugToggle.addEventListener("click", () => {
+        const collapsed = debugDrawer.classList.toggle("collapsed");
+        btnDebugToggle.classList.toggle("active", !collapsed);
+      });
+
+      document.getElementById("chkShowMask").addEventListener("change", (e) => {
+        state.showMask = e.target.checked;
+      });
+
+      document.getElementById("chkShowMoments").addEventListener("change", (e) => {
+        state.showMoments = e.target.checked;
+      });
+
+      document.getElementById("chkObstacle").addEventListener("change", (e) => {
+        state.obstacleEnabled = e.target.checked;
+      });
+
+      document.getElementById("rngMinArea").addEventListener("input", (e) => {
+        state.minArea = Number(e.target.value);
+        document.getElementById("valMinArea").textContent = e.target.value;
+        saveConfig();
+      });
+
+      btnEyeRed.addEventListener("click", () => {
+        state.eyedropperTarget = state.eyedropperTarget === "red" ? null : "red";
+        updateTopButtons();
+      });
+
+      btnEyeYellow.addEventListener("click", () => {
+        state.eyedropperTarget = state.eyedropperTarget === "yellow" ? null : "yellow";
+        updateTopButtons();
+      });
+
+      document.getElementById("btnResetHSV").addEventListener("click", () => {
+        state.hsv.red = { ...DEFAULT_HSV.red };
+        state.hsv.yellow = { ...DEFAULT_HSV.yellow };
+        state.minArea = 100;
+        syncHSVSlidersFromState();
+        saveConfig();
+      });
+
+      function enableSimulatorMode() {
+        stopWebcamStream();
+        state.sourceMode = "sim";
+        cameraBanner.style.display = "none";
+        badgeCam.classList.add("ok");
+        camStatusText.textContent = "Simulator Active";
+        updateTopButtons();
+      }
+
+      btnSimToggle.addEventListener("click", () => {
+        if (state.sourceMode === "webcam") {
+          enableSimulatorMode();
+        } else {
+          startWebcam();
+        }
+      });
+
+      document.getElementById("btnRetryCam").addEventListener("click", startWebcam);
+      document.getElementById("btnLaunchSim").addEventListener("click", enableSimulatorMode);
+
+      document.getElementById("simAngleSlider").addEventListener("input", (e) => {
+        state.sim.red.angleDeg = Number(e.target.value);
+        document.getElementById("simAngleVal").textContent = `${e.target.value}°`;
+      });
+
+      document.getElementById("simPerspectiveChk").addEventListener("change", (e) => {
+        state.sim.skewPerspective = e.target.checked;
+      });
+
+      // =========================================================================
+      // Bootstrap
+      // =========================================================================
+      loadConfig();
+      syncHSVSlidersFromState();
+      rebuildWarpLUT();
+      updateTopButtons();
+      startWebcam();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
